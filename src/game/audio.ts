@@ -1,6 +1,6 @@
 import type { SoundPreset } from '../skins/types.ts';
 
-export type Sfx = 'jump' | 'score' | 'crash' | 'switch';
+export type Sfx = 'jump' | 'score' | 'crash' | 'switch' | 'duck';
 
 type Wave = OscillatorType;
 
@@ -28,7 +28,9 @@ interface Noise {
 type Voice = Note | Noise;
 
 // Each preset maps the four game sounds to tiny synth patches.
-const PRESETS: Record<SoundPreset, Record<Sfx, Voice[]>> = {
+const DUCK_SOUND: Voice[] = [{ wave: 'triangle', f0: 520, f1: 260, dur: 0.09, gain: 0.09 }];
+
+const PRESETS: Record<SoundPreset, Record<Exclude<Sfx, 'duck'>, Voice[]>> = {
   chip: {
     jump: [{ wave: 'square', f0: 620, f1: 860, dur: 0.06, gain: 0.07 }],
     score: [{ wave: 'square', f0: 990, dur: 0.07, gain: 0.06 }, { wave: 'square', f0: 1320, at: 0.09, dur: 0.12, gain: 0.06 }],
@@ -107,7 +109,8 @@ export function makeNoise(ctx: BaseAudioContext): AudioBuffer {
 
 /** Schedules one game sound on any audio context (live or offline). */
 export function scheduleSfx(ctx: BaseAudioContext, dest: AudioNode, noise: AudioBuffer, sfx: Sfx, preset: SoundPreset, at: number): void {
-  for (const v of PRESETS[preset]?.[sfx] ?? PRESETS.chip[sfx]) voice(ctx, dest, noise, v, at);
+  const voices = sfx === 'duck' ? DUCK_SOUND : (PRESETS[preset]?.[sfx] ?? PRESETS.chip[sfx]);
+  for (const v of voices) voice(ctx, dest, noise, v, at);
 }
 
 function voice(ctx: BaseAudioContext, dest: AudioNode, noise: AudioBuffer, v: Voice, now: number): void {
@@ -173,6 +176,42 @@ export class Audio {
       this.noiseBuf = makeNoise(this.ctx);
     }
     if (this.ctx.state === 'suspended') void this.ctx.resume();
+  }
+
+  private customSounds: Partial<Record<'crash' | 'duck' | 'score', HTMLAudioElement>> = {};
+
+  preloadFiles(): Promise<void> {
+    const sounds = (['crash', 'duck', 'score'] as const).map((sfx) => {
+      let sound = this.customSounds[sfx];
+      if (!sound) {
+        sound = new window.Audio(`/audio/${sfx}.m4a`);
+        sound.preload = 'auto';
+        this.customSounds[sfx] = sound;
+      }
+      return new Promise<void>((resolve) => {
+        if (sound!.readyState >= 2) {
+          resolve();
+          return;
+        }
+        const finish = () => resolve();
+        sound!.addEventListener('loadeddata', finish, { once: true });
+        sound!.addEventListener('error', finish, { once: true });
+        sound!.load();
+      });
+    });
+    return Promise.all(sounds).then(() => undefined);
+  }
+
+  playFile(sfx: 'crash' | 'duck' | 'score'): void {
+    if (this.muted) return;
+    let sound = this.customSounds[sfx];
+    if (!sound) {
+      sound = new window.Audio(`/audio/${sfx}.m4a`);
+      sound.preload = 'auto';
+      this.customSounds[sfx] = sound;
+    }
+    sound.currentTime = 0;
+    void sound.play().catch(() => {});
   }
 
   play(sfx: Sfx, preset: SoundPreset): void {

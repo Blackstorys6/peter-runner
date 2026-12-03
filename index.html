@@ -38,6 +38,12 @@
         </div>
       </header>
 
+      <a class="yugecloud-ad" href="https://yugenb.dpdns.org" target="_blank" rel="noopener noreferrer" aria-label="了解屿哥云：低价高速网络，新用户可试用">
+        <span class="yugecloud-ad-brand">屿哥云</span>
+        <span class="yugecloud-ad-copy">低价高速网络 · 新用户可试用</span>
+        <span class="yugecloud-ad-link">立即体验 ↗</span>
+      </a>
+
       <section class="stage" id="stage" aria-label="Game">
         <canvas id="game" aria-label="Runner game. Press space to jump, down arrow to duck."></canvas>
         <div class="pads" id="pads">
@@ -83,6 +89,15 @@
         </p>
       </footer>
     </div>
+
+    <section class="loading-overlay" id="loadingOverlay" role="dialog" aria-modal="true" aria-labelledby="loadingTitle">
+      <div class="loading-card">
+        <h2 id="loadingTitle">皮特快跑</h2>
+        <p id="loadingStatus">正在加载游戏资源…</p>
+        <div class="loading-track"><span id="loadingProgress"></span></div>
+        <button id="startGame" type="button" disabled>正在加载…</button>
+      </div>
+    </section>
 
     <aside class="designer" id="designer" aria-label="Skin designer" hidden></aside>
     <div class="toast" id="toast" role="status" aria-live="polite"></div>

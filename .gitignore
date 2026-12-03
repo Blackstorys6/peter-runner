@@ -6,3 +6,8 @@ dist
 .env*
 .rec
 media
+
+# Local backup files
+*.bak
+*.bak-*
+*.before-*

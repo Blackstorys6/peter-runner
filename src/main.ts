@@ -46,8 +46,7 @@ interface Entry {
 }
 
 const entries = (): Entry[] => [
-  ...PRESETS.map((p) => ({ id: p.id, name: p.name })),
-  ...customs.map((c) => ({ id: c.id, name: c.name.trim() || 'Untitled skin' })),
+  { id: 'original', name: presetMap.get('original')?.name ?? 'Original' },
 ];
 
 function art(id: string): SkinArt {
@@ -79,9 +78,7 @@ let importedNew = false;
 }
 
 // A ?skin=<id> link opens that skin (a preset, or a custom skin already saved here).
-const linked = new URLSearchParams(location.search).get('skin');
-let currentId = imported?.id ?? (linked && entries().some((e) => e.id === linked) ? linked : store.get('dino.skin', 'original'));
-if (!entries().some((e) => e.id === currentId)) currentId = 'original';
+let currentId = 'original';
 store.set('dino.skin', currentId);
 
 // ---------------------------------------------------------------- links
@@ -117,6 +114,9 @@ const game = new Game(art(currentId));
 game.hi = store.get('dino.hi', 0);
 const bot = new Bot();
 const audio = new Audio();
+const startSound = new window.Audio('/audio/start.m4a');
+startSound.preload = 'auto';
+
 audio.muted = store.get('dino.muted', false);
 let autoplay = store.get('dino.autoplay', false);
 let view = new SkinView(game.art, renderer.W);
@@ -148,10 +148,11 @@ function tick(): void {
   for (const ev of game.events) {
     hooks.onEvent?.(ev, game.art.sound);
     if (ev === 'jump') audio.play('jump', game.art.sound);
-    else if (ev === 'score') audio.play('score', game.art.sound);
+    else if (ev === 'score') audio.playFile('score');
+    else if (ev === 'duck') audio.playFile('duck');
     else if (ev === 'land') renderer.puff(game.art.day.ink);
     else if (ev === 'crash') {
-      audio.play('crash', game.art.sound);
+      audio.playFile('crash');
       store.set('dino.hi', game.hi);
     }
   }
@@ -197,21 +198,21 @@ function frame(now: number): void {
 
 function layout(): void {
   const cssW = stage.clientWidth;
-  if (!cssW) return;
-  const dpr = Math.max(1, Math.min(3, window.devicePixelRatio || 1));
-  const mobileSheet = designing && window.innerWidth <= 760;
-  const maxH = Math.min(300, window.innerHeight * (mobileSheet ? 0.28 : 0.46));
-  const targetH = Math.max(96, Math.min(maxH, cssW / (cssW < 640 ? 2.2 : 3.1)));
-  let s = Math.max(1, Math.round((targetH * dpr) / H));
-  while (s > 1 && Math.floor((cssW * dpr) / s) < MIN_W) s--;
-  const W = Math.max(MIN_W, Math.min(MAX_W, Math.floor((cssW * dpr) / s)));
-  const w = Math.min(cssW, (W * s) / dpr);
-  canvas.style.width = `${w}px`;
-  canvas.style.height = `${(w * H) / W}px`;
-  if (W !== renderer.W) {
-    renderer.resize(W);
-    game.worldW = W;
-    view = new SkinView(view.art, W);
+  const cssH = stage.clientHeight;
+  if (!cssW || !cssH) return;
+
+  // Keep the original game proportions while using the largest possible area.
+  const scale = Math.min(cssW / MAX_W, cssH / H);
+  const worldW = Math.max(MIN_W, Math.min(MAX_W, Math.floor(cssW / scale)));
+  const displayW = worldW * scale;
+
+  canvas.style.width = `${displayW}px`;
+  canvas.style.height = `${H * scale}px`;
+
+  if (worldW !== renderer.W) {
+    renderer.resize(worldW);
+    game.worldW = worldW;
+    view = new SkinView(view.art, worldW);
     prevView = null;
   }
 }
@@ -255,6 +256,7 @@ function applySkin(a: SkinArt, animate: boolean): void {
 }
 
 function setSkin(id: string, animate = true): void {
+  if (id !== 'original') return;
   // A saved draft is already on screen under its final id, so compare with currentId too.
   if (id === currentId && id === game.art.id && !designing) return;
   currentId = id;
@@ -558,7 +560,7 @@ function toast(msg: string): void {
 
 // ---------------------------------------------------------------- boot
 
-$('wordmark').innerHTML = textSvg('DINO') + textSvg('RESKINNED');
+$('wordmark').textContent = '皮特快跑';
 renderer.touchHint = matchMedia('(pointer: coarse)').matches;
 game.touchLanes = renderer.touchHint;
 syncAutoplay();
@@ -568,9 +570,70 @@ buildRail();
 applySkin(game.art, false);
 void syncUrl(currentId);
 if (imported && importedNew) toast(`Added ${imported.name} from a shared link.`);
-requestAnimationFrame((t) => {
-  last = t;
-  frame(t);
+// Render the initial scene, but do not start the game loop yet.
+render();
+
+const loadingOverlay = $('loadingOverlay');
+const loadingStatus = $('loadingStatus');
+const loadingProgress = $('loadingProgress');
+const startButton = $('startGame') as HTMLButtonElement;
+
+function waitForAudio(sound: HTMLAudioElement): Promise<void> {
+  return new Promise((resolve) => {
+    if (sound.readyState >= 2) {
+      resolve();
+      return;
+    }
+    const finish = () => resolve();
+    sound.addEventListener('loadeddata', finish, { once: true });
+    sound.addEventListener('error', finish, { once: true });
+    window.setTimeout(finish, 10000);
+    sound.load();
+  });
+}
+
+loadingStatus.textContent = '正在加载游戏资源…';
+loadingProgress.style.width = '10%';
+
+void Promise.all([
+  waitForAudio(startSound),
+  audio.preloadFiles(),
+  document.fonts.ready,
+]).then(() => {
+  loadingProgress.style.width = '100%';
+  loadingStatus.textContent = '资源加载完成，准备好开始了吗？';
+  startButton.textContent = '开始游戏';
+  startButton.disabled = false;
+});
+
+startButton.addEventListener('click', async () => {
+  if (startButton.disabled) return;
+
+  startButton.disabled = true;
+  startButton.textContent = '正在播放…';
+  loadingStatus.textContent = '启动音乐播放中，请稍候…';
+
+  audio.unlock();
+  startSound.currentTime = 0;
+
+  const ended = new Promise<void>((resolve, reject) => {
+    startSound.addEventListener('ended', () => resolve(), { once: true });
+    startSound.addEventListener('error', () => reject(new Error('启动音频播放失败')), { once: true });
+  });
+
+  try {
+    await startSound.play();
+    await ended;
+
+    loadingOverlay.hidden = true;
+    last = performance.now();
+    acc = 0;
+    requestAnimationFrame(frame);
+  } catch {
+    loadingStatus.textContent = '启动音乐播放失败，请检查音频文件或网络后重试。';
+    startButton.textContent = '重新播放';
+    startButton.disabled = false;
+  }
 });
 
 // Debug handle for automated checks.

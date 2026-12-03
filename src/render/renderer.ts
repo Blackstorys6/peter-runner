@@ -127,6 +127,10 @@ interface Cone {
 export class Renderer {
   readonly canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
+  private faceOverlay!: HTMLCanvasElement;
+  private faceCtx!: CanvasRenderingContext2D;
+  private faceImage = new Image();
+  private faceReady = false;
   W = 320;
   private skyCache = new Map<string, HTMLCanvasElement>();
   private glyphCache = new Map<string, HTMLCanvasElement>();
@@ -149,6 +153,15 @@ export class Renderer {
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d')!;
+
+    this.faceOverlay = document.createElement('canvas');
+    this.faceOverlay.style.cssText = 'position:absolute;pointer-events:none;z-index:1;';
+    canvas.parentElement?.appendChild(this.faceOverlay);
+    this.faceCtx = this.faceOverlay.getContext('2d')!;
+
+    this.faceImage.onload = () => { this.faceReady = true; };
+    this.faceImage.src = '/player/face.png';
+
     this.resize(320);
   }
 
@@ -169,6 +182,113 @@ export class Renderer {
       this.thrSweep[y * W + x] = Math.floor(((1 - x / W) * 0.78 + b * 0.22) * 255);
     }
     this.skyCache.clear();
+  }
+
+  /** Draw a side-facing human body for the original skin. Visual only; collision art is untouched. */
+  private drawFatCharacter(ctx: CanvasRenderingContext2D, game: Game, x: number, y: number, runner: SpriteArt): void {
+    if (runner.h < 20) return;
+
+    const phase = Math.floor(game.tick / 6) % 2;
+    const rect = (px: number, py: number, w: number, h: number, color: string): void => {
+      ctx.fillStyle = color;
+      ctx.fillRect(x + px, y + py, w, h);
+    };
+
+    // Neck below the real face.
+    rect(10, 7, 4, 3, '#d9a477');
+    rect(10, 7, 4, 1, '#b77c55');
+
+    // Back arm.
+    rect(5, 11, 4, 5, '#205da3');
+    rect(5, 14, 3, 3, '#d9a477');
+    rect(4, 15, 3, 2, '#c98f67');
+
+    // Rounded blue shirt and forward-projecting belly.
+    rect(9, 9, 7, 2, '#205da3');
+    rect(7, 11, 11, 2, '#2878c8');
+    rect(6, 13, 14, 3, '#2878c8');
+    rect(7, 16, 13, 2, '#2878c8');
+    rect(9, 18, 10, 1, '#205da3');
+    rect(17, 12, 3, 4, '#398bd5');
+    rect(18, 14, 2, 2, '#4899df');
+    rect(9, 17, 8, 1, '#205da3');
+    rect(13, 14, 4, 2, '#4899df');
+
+    // Front sleeve and hand.
+    rect(17, 11, 4, 4, '#205da3');
+    rect(19, 14, 3, 3, '#d9a477');
+    rect(20, 16, 2, 1, '#c98f67');
+
+    // Two separate trouser legs.
+    rect(8, 19, 5, 2, '#303744');
+    rect(14, 19, 5, 2, '#414b5b');
+
+    if (game.runner.air) {
+      rect(8 + phase, 21, 4, 2, '#303744');
+      rect(14 - phase, 21, 4, 2, '#414b5b');
+      rect(6 + phase, 22, 5, 2, '#85502f');
+      rect(14 - phase, 22, 6, 2, '#85502f');
+    } else if (phase === 0) {
+      rect(7, 21, 5, 2, '#303744');
+      rect(15, 21, 4, 2, '#414b5b');
+      rect(5, 22, 7, 2, '#85502f');
+      rect(14, 22, 6, 2, '#a96a3d');
+    } else {
+      rect(9, 21, 4, 2, '#303744');
+      rect(13, 21, 5, 2, '#414b5b');
+      rect(8, 22, 6, 2, '#a96a3d');
+      rect(13, 22, 7, 2, '#85502f');
+    }
+
+    // Brown shoe soles.
+    rect(5, 23, 7, 1, '#5f3827');
+    rect(13, 23, 7, 1, '#5f3827');
+  }
+
+  /** Draw the real face on a separate high-resolution overlay. */
+  private drawFace(x: number, y: number, w: number, h: number): void {
+    const cssW = this.canvas.clientWidth || this.W;
+    const cssH = this.canvas.clientHeight || H;
+    const dpr = Math.max(1, Math.min(3, window.devicePixelRatio || 1));
+    const pixelW = Math.max(1, Math.round(cssW * dpr));
+    const pixelH = Math.max(1, Math.round(cssH * dpr));
+
+    if (this.faceOverlay.width !== pixelW || this.faceOverlay.height !== pixelH) {
+      this.faceOverlay.width = pixelW;
+      this.faceOverlay.height = pixelH;
+    }
+
+    const parent = this.canvas.parentElement;
+    if (parent) {
+      const canvasRect = this.canvas.getBoundingClientRect();
+      const parentRect = parent.getBoundingClientRect();
+      this.faceOverlay.style.left = `${canvasRect.left - parentRect.left}px`;
+      this.faceOverlay.style.top = `${canvasRect.top - parentRect.top}px`;
+    }
+    this.faceOverlay.style.width = `${cssW}px`;
+    this.faceOverlay.style.height = `${cssH}px`;
+
+    const scale = pixelW / this.W;
+    this.faceCtx.setTransform(scale, 0, 0, scale, 0, 0);
+    this.faceCtx.clearRect(0, 0, this.W, H);
+
+    if (!this.faceReady || !this.faceImage.naturalWidth) return;
+
+    // Show the complete face, preserving its proportions and aligning the chin with the chest.
+    const sourceW = this.faceImage.naturalWidth;
+    const sourceH = this.faceImage.naturalHeight;
+    const faceW = w * 1.15;
+    const faceH = faceW * sourceH / sourceW;
+    const faceX = x + (w - faceW) / 2;
+    const faceY = y + 12 - faceH;
+
+    this.faceCtx.imageSmoothingEnabled = true;
+    this.faceCtx.imageSmoothingQuality = 'high';
+    this.faceCtx.drawImage(
+      this.faceImage,
+      0, 0, sourceW, sourceH,
+      faceX, faceY, faceW, faceH
+    );
   }
 
   /** Landing dust. */
@@ -408,7 +528,8 @@ export class Renderer {
       const near = v.layers[v.layers.length - 1];
       if (near) this.tile(ctx, toCanvas(near.buf), Math.floor(scroll * near.speed), near.baseline - near.buf.h, TILE_W);
       for (const p of obstacles) ctx.drawImage(toCanvas(p.s.buf), p.x, p.y);
-      ctx.drawImage(toCanvas(runner.buf), RUNNER_X, ry);
+      if (art.id === 'original' && runner.h >= 20) this.drawFatCharacter(ctx, game, RUNNER_X, ry, runner);
+      else ctx.drawImage(toCanvas(runner.buf), RUNNER_X, ry);
       ctx.restore();
     }
 
@@ -417,7 +538,9 @@ export class Renderer {
 
     for (const p of obstacles) ctx.drawImage(toCanvas(p.s.buf), p.x, p.y);
     this.drawJets(ctx, v);
-    ctx.drawImage(toCanvas(runner.buf), RUNNER_X, ry);
+if (art.id === 'original' && runner.h >= 20) this.drawFatCharacter(ctx, game, RUNNER_X, ry, runner);
+      else ctx.drawImage(toCanvas(runner.buf), RUNNER_X, ry);
+    this.drawFace(RUNNER_X, ry, runner.w, runner.h);
 
     if (this.puffs.length) {
       ctx.fillStyle = mix(v.ink, v.sky.bottom, 0.45);

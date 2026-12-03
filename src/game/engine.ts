@@ -38,7 +38,7 @@ export interface Obstacle {
   followed: boolean;
 }
 
-export type GameEvent = 'start' | 'jump' | 'land' | 'score' | 'crash' | 'night' | 'day';
+export type GameEvent = 'start' | 'jump' | 'land' | 'score' | 'crash' | 'night' | 'day' | 'duck';
 
 export const freshRunner = (): Runner => ({ ry: 0, vy: 0, air: false, ducking: false, speedDrop: false, reachedMin: false, jumpHeld: false });
 
@@ -53,6 +53,7 @@ export function stepRunner(r: Runner, inp: Input, speed: number, ev?: GameEvent[
       r.ducking = false;
       ev?.push('jump');
     } else {
+      if (inp.down && !r.ducking) ev?.push('duck');
       r.ducking = inp.down;
     }
   }
@@ -71,6 +72,7 @@ export function stepRunner(r: Runner, inp: Input, speed: number, ev?: GameEvent[
       r.vy = 0;
       r.air = false;
       r.speedDrop = false;
+      if (inp.down && !r.ducking) ev?.push('duck');
       r.ducking = inp.down;
       ev?.push('land');
     }
