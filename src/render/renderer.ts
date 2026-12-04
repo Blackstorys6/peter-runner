@@ -172,15 +172,38 @@ export class Renderer {
   }
 
   waitForImages(): Promise<void> {
-    if (this.faceImage.complete) {
-      return this.faceImage.naturalWidth > 0
-        ? Promise.resolve()
-        : Promise.reject(new Error('人物图片加载失败：/player/face.png'));
-    }
-    return new Promise((resolve, reject) => {
-      this.faceImage.addEventListener('load', () => resolve(), { once: true });
-      this.faceImage.addEventListener('error', () => reject(new Error('人物图片加载失败：/player/face.png')), { once: true });
-    });
+    const wait = (
+      image: HTMLImageElement,
+      label: string,
+      required: boolean,
+    ): Promise<void> => {
+      const failed = () => {
+        const error = new Error(`${label}加载失败`);
+        if (required) return Promise.reject(error);
+        console.warn(error);
+        return Promise.resolve();
+      };
+
+      if (image.complete) {
+        return image.naturalWidth > 0 ? Promise.resolve() : failed();
+      }
+
+      return new Promise<void>((resolve, reject) => {
+        image.addEventListener('load', () => resolve(), { once: true });
+        image.addEventListener('error', () => {
+          if (required) reject(new Error(`${label}加载失败`));
+          else {
+            console.warn(`${label}加载失败，将使用原版像素图`);
+            resolve();
+          }
+        }, { once: true });
+      });
+    };
+
+    return Promise.all([
+      wait(this.faceImage, '人物图片 /player/face.png', true),
+      wait(this.cactusImage, '仙人掌贴图 /za.png', false),
+    ]).then(() => undefined);
   }
 
   resize(W: number): void {
@@ -578,8 +601,20 @@ if (art.id === 'original' && runner.h >= 20) this.drawFatCharacter(ctx, game, RU
     ctx: CanvasRenderingContext2D,
     p: { s: SpriteArt; x: number; y: number; useTexture: boolean },
   ): void {
-    if (p.useTexture && this.cactusImageReady) {
-      ctx.drawImage(this.cactusImage, p.x, p.y, p.s.w, p.s.h);
+    if (p.useTexture && this.cactusImageReady && this.cactusImage.naturalWidth > 0) {
+      const scale = Math.min(
+        p.s.w / this.cactusImage.naturalWidth,
+        p.s.h / this.cactusImage.naturalHeight,
+      );
+      const width = this.cactusImage.naturalWidth * scale;
+      const height = this.cactusImage.naturalHeight * scale;
+      const x = p.x + (p.s.w - width) / 2;
+      const y = p.y + p.s.h - height;
+
+      ctx.save();
+      ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(this.cactusImage, x, y, width, height);
+      ctx.restore();
     } else {
       ctx.drawImage(toCanvas(p.s.buf), p.x, p.y);
     }
