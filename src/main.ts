@@ -108,6 +108,29 @@ async function syncUrl(id: string): Promise<void> {
 // ---------------------------------------------------------------- game
 
 const canvas = $<HTMLCanvasElement>('game');
+
+const gameOverButton = $<HTMLButtonElement>('gameOverImage');
+const gameOverImage = $<HTMLImageElement>('gameOverImageContent');
+const gameOverImagePaths = ['/game-over/1.jpg', '/game-over/2.jpg'];
+let gameOverRestartPending = false;
+
+for (const src of gameOverImagePaths) {
+  const image = new Image();
+  image.src = src;
+}
+
+function showGameOverImage(): void {
+  const index = Math.floor(Math.random() * gameOverImagePaths.length);
+  gameOverImage.src = gameOverImagePaths[index];
+  gameOverButton.hidden = false;
+  gameOverRestartPending = false;
+}
+
+function hideGameOverImage(): void {
+  gameOverButton.hidden = true;
+  gameOverRestartPending = false;
+}
+
 const stage = $('stage');
 const renderer = new Renderer(canvas);
 const game = new Game(art(currentId));
@@ -143,10 +166,21 @@ const human = {
 const hooks = { held: false, onEvent: null as ((ev: string, preset: string) => void) | null };
 
 function tick(): void {
+  if (gameOverRestartPending && game.state === 'over' && game.overFrames >= 24) {
+    human.jump = false;
+    human.jumpPressed = true;
+    gameOverRestartPending = false;
+  }
+
   const inp = autoplay || designing ? bot.decide(game) : human.consume();
   game.step(inp);
   for (const ev of game.events) {
     hooks.onEvent?.(ev, game.art.sound);
+    if (ev === 'start') hideGameOverImage();
+    if (ev === 'crash') {
+      showGameOverImage();
+      store.set('dino.hi', game.hi);
+    }
     if (ev === 'jump') audio.play('jump', game.art.sound);
     else if (ev === 'score') audio.playFile('score');
     else if (ev === 'duck') audio.playFile('duck');
@@ -436,6 +470,14 @@ soundBtn.addEventListener('click', () => {
 function takeOver(): void {
   if (autoplay) setAutoplay(false, 'Autoplay off. You have the controls.');
 }
+gameOverButton.addEventListener('click', () => {
+  if (game.state !== 'over') return;
+  takeOver();
+  human.jump = false;
+  human.jumpPressed = false;
+  gameOverRestartPending = true;
+});
+
 function pressJump(): void {
   if (!human.jump) human.jumpPressed = true;
   human.jump = true;

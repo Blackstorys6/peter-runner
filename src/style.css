@@ -627,3 +627,67 @@ body {
   background: var(--panel);
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12);
 }
+
+
+/* Death screen random image */
+.game-over-image {
+  position: absolute;
+  z-index: 10;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: min(76vw, 380px);
+  max-height: 78dvh;
+  padding: 10px;
+  border: 2px solid var(--fg);
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--fg);
+  cursor: pointer;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.25);
+}
+.game-over-image img {
+  display: block;
+  max-width: 100%;
+  max-height: 68dvh;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  border-radius: 6px;
+}
+.game-over-image span {
+  font-size: clamp(14px, 3.5vw, 18px);
+  font-weight: 700;
+}
+.game-over-image[hidden] {
+  display: none !important;
+}
+
+
+/* 游戏上方控制区域 */
+.game-tools {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  min-height: 48px;
+  margin: 10px 0 8px;
+  padding: 8px 14px;
+  border: 1px solid var(--line, rgba(120, 120, 140, 0.2));
+  border-radius: 12px;
+  background: var(--panel, rgba(140, 140, 160, 0.06));
+}
+
+.game-tools-label {
+  margin-right: auto;
+  font-size: 13px;
+  opacity: 0.65;
+}
+
+.game-tools .switch {
+  margin: 0;
+}

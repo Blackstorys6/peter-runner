@@ -24,12 +24,7 @@
       <header class="masthead">
         <h1 class="wordmark" id="wordmark" aria-label="Dino, Reskinned"></h1>
         <div class="switches">
-          <label class="switch" title="Let the computer play (A)">
-            <input type="checkbox" id="autoplay" />
-            <span class="box" aria-hidden="true"></span>
-            <span>Autoplay</span>
-            <kbd>A</kbd>
-          </label>
+
           <button class="switch" id="sound" type="button" aria-pressed="true" title="Sound on or off (M)">
             <span class="box" aria-hidden="true"></span>
             <span>Sound</span>
@@ -44,8 +39,22 @@
         <span class="yugecloud-ad-link">立即体验 ↗</span>
       </a>
 
+      <div class="game-tools">
+        <span class="game-tools-label">游戏控制</span>
+<label class="switch" title="AI 自动跑（快捷键 A）">
+            <input type="checkbox" id="autoplay" />
+            <span class="box" aria-hidden="true"></span>
+            <span>AI 自动跑</span>
+            <kbd>A</kbd>
+          </label>
+      </div>
+
       <section class="stage" id="stage" aria-label="Game">
         <canvas id="game" aria-label="Runner game. Press space to jump, down arrow to duck."></canvas>
+        <button type="button" class="game-over-image" id="gameOverImage" aria-label="点击图片重新开始" hidden>
+          <img id="gameOverImageContent" alt="点击图片重新开始" />
+          <span>点击图片重新开始</span>
+        </button>
         <div class="pads" id="pads">
           <button type="button" class="pad" id="padDuck" aria-label="Duck">
             <svg viewBox="0 0 7 5" aria-hidden="true" shape-rendering="crispEdges"><path d="M0 0h7v1H6v1H5v1H4v1H3V3H2V2H1V1H0z" fill="currentColor"/></svg>
