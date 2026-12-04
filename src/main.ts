@@ -114,11 +114,6 @@ const gameOverImage = $<HTMLImageElement>('gameOverImageContent');
 const gameOverImagePaths = ['/game-over/1.jpg', '/game-over/2.jpg'];
 let gameOverRestartPending = false;
 
-for (const src of gameOverImagePaths) {
-  const image = new Image();
-  image.src = src;
-}
-
 function showGameOverImage(): void {
   const index = Math.floor(Math.random() * gameOverImagePaths.length);
   gameOverImage.src = gameOverImagePaths[index];
@@ -634,18 +629,38 @@ function waitForAudio(sound: HTMLAudioElement): Promise<void> {
   });
 }
 
-loadingStatus.textContent = '正在加载游戏资源…';
+function waitForImage(src: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => resolve();
+    image.onerror = () => reject(new Error(`图片加载失败：${src}`));
+    image.src = src;
+    if (image.complete) {
+      if (image.naturalWidth > 0) resolve();
+      else reject(new Error(`图片加载失败：${src}`));
+    }
+  });
+}
+
+loadingStatus.textContent = '正在加载人物图片、死亡图片和游戏资源…';
 loadingProgress.style.width = '10%';
 
 void Promise.all([
   waitForAudio(startSound),
   audio.preloadFiles(),
   document.fonts.ready,
+  renderer.waitForImages(),
+  ...gameOverImagePaths.map(waitForImage),
 ]).then(() => {
   loadingProgress.style.width = '100%';
-  loadingStatus.textContent = '资源加载完成，准备好开始了吗？';
+  loadingStatus.textContent = '所有图片和游戏资源加载完成，准备好开始了吗？';
   startButton.textContent = '开始游戏';
   startButton.disabled = false;
+}).catch((error: unknown) => {
+  console.error(error);
+  loadingStatus.textContent = '图片或游戏资源加载失败，请检查网络后刷新页面重试。';
+  startButton.textContent = '加载失败';
+  startButton.disabled = true;
 });
 
 startButton.addEventListener('click', async () => {

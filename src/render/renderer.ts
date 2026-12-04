@@ -165,6 +165,18 @@ export class Renderer {
     this.resize(320);
   }
 
+  waitForImages(): Promise<void> {
+    if (this.faceImage.complete) {
+      return this.faceImage.naturalWidth > 0
+        ? Promise.resolve()
+        : Promise.reject(new Error('人物图片加载失败：/player/face.png'));
+    }
+    return new Promise((resolve, reject) => {
+      this.faceImage.addEventListener('load', () => resolve(), { once: true });
+      this.faceImage.addEventListener('error', () => reject(new Error('人物图片加载失败：/player/face.png')), { once: true });
+    });
+  }
+
   resize(W: number): void {
     this.W = W;
     this.canvas.width = W;

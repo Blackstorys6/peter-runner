@@ -127,8 +127,37 @@ kbd {
 .pad svg { width: 18px; height: auto; }
 .pad.held { background: var(--fg); color: var(--bg); }
 
+/* 电脑和触屏设备都显示游戏操作按钮 */
+.pads { display: flex; }
+
+@media (pointer: fine) {
+  .pads {
+    position: fixed;
+    z-index: 30;
+    left: 24px;
+    right: 24px;
+    bottom: max(24px, env(safe-area-inset-bottom));
+    display: flex;
+    justify-content: space-between;
+    gap: 20px;
+  }
+  .pads .pad {
+    flex: 0 1 150px;
+    min-height: 58px;
+    cursor: pointer;
+    background: color-mix(in srgb, var(--bg) 88%, transparent);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+  }
+}
+
 @media (pointer: coarse) {
-  .pads { display: flex; }
+  .pads {
+    display: flex;
+    left: 16px;
+    right: 16px;
+    gap: 12px;
+  }
 }
 
 /* ---------------------------------------------------------------- now playing */
@@ -690,4 +719,35 @@ body {
 
 .game-tools .switch {
   margin: 0;
+}
+
+
+/* 屿哥AI代跑：固定在广告下方，避免被全屏游戏画布遮挡 */
+.game-tools {
+  position: fixed;
+  top: calc(env(safe-area-inset-top, 0px) + 48px);
+  left: 50%;
+  z-index: 21;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  min-height: 40px;
+  margin: 0;
+  padding: 6px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  color: var(--fg);
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.16);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+.game-tools-label { display: none; }
+.game-tools .switch {
+  margin: 0;
+  white-space: nowrap;
+  font-size: 15px;
 }
