@@ -113,14 +113,96 @@ const gameOverButton = $<HTMLButtonElement>('gameOverImage');
 const gameOverImage = $<HTMLImageElement>('gameOverImageContent');
 const gameOverImagePaths = ['/game-over/1.jpg', '/game-over/2.jpg'];
 let gameOverRestartPending = false;
+type LoadedGameOverImage = { src: string; url: string };
+let loadedGameOverImages: LoadedGameOverImage[] = [];
+let lastGameOverImageSrc = '';
+
+async function preloadGameOverImage(src: string): Promise<LoadedGameOverImage | null> {
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    let objectUrl = '';
+
+    try {
+      const controller = new AbortController();
+      const timer = window.setTimeout(() => controller.abort(), 12000);
+
+      let response: Response;
+      try {
+        response = await fetch(src, {
+          cache: 'force-cache',
+          credentials: 'same-origin',
+          signal: controller.signal,
+        });
+      } finally {
+        window.clearTimeout(timer);
+      }
+
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+
+      const blob = await response.blob();
+      if (!blob.size || !blob.type.startsWith('image/')) {
+        throw new Error('图片文件无效');
+      }
+
+      objectUrl = URL.createObjectURL(blob);
+
+      const image = new Image();
+      image.src = objectUrl;
+      await image.decode();
+
+      if (!image.naturalWidth || !image.naturalHeight) {
+        throw new Error('图片解码尺寸无效');
+      }
+
+      return { src, url: objectUrl };
+    } catch (error) {
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+      console.warn(`死亡图片加载失败（${attempt}/3）：${src}`, error);
+
+      if (attempt < 3) {
+        await new Promise(resolve => window.setTimeout(resolve, attempt * 500));
+      }
+    }
+  }
+
+  return null;
+}
+
+const gameOverImageLoad = Promise.all(
+  gameOverImagePaths.map(src => preloadGameOverImage(src))
+).then(results => {
+  loadedGameOverImages = results.filter(
+    (image): image is LoadedGameOverImage => image !== null
+  );
+  return loadedGameOverImages;
+});
 
 function showGameOverImage(): void {
-  const index = Math.floor(Math.random() * gameOverImagePaths.length);
-  gameOverImage.src = gameOverImagePaths[index];
+  const candidates = loadedGameOverImages.filter(
+    image => image.src !== lastGameOverImageSrc
+  );
+  const pool = candidates.length ? candidates : loadedGameOverImages;
+  const selected = pool.length
+    ? pool[Math.floor(Math.random() * pool.length)]
+    : null;
+
+  const hint = gameOverButton.querySelector('span');
+
+  if (selected) {
+    gameOverImage.src = selected.url;
+    gameOverImage.hidden = false;
+    lastGameOverImageSrc = selected.src;
+    if (hint) hint.textContent = '点击图片重新开始';
+  } else {
+    gameOverImage.removeAttribute('src');
+    gameOverImage.hidden = true;
+    if (hint) hint.textContent = '图片暂时无法加载，点击此处重新开始';
+  }
+
   gameOverButton.hidden = false;
   gameOverRestartPending = false;
 }
-
 function hideGameOverImage(): void {
   gameOverButton.hidden = true;
   gameOverRestartPending = false;
@@ -629,18 +711,7 @@ function waitForAudio(sound: HTMLAudioElement): Promise<void> {
   });
 }
 
-function waitForImage(src: string): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const image = new Image();
-    image.onload = () => resolve();
-    image.onerror = () => reject(new Error(`图片加载失败：${src}`));
-    image.src = src;
-    if (image.complete) {
-      if (image.naturalWidth > 0) resolve();
-      else reject(new Error(`图片加载失败：${src}`));
-    }
-  });
-}
+
 
 loadingStatus.textContent = '正在加载人物图片、死亡图片和游戏资源…';
 loadingProgress.style.width = '10%';
@@ -650,7 +721,7 @@ void Promise.all([
   audio.preloadFiles(),
   document.fonts.ready,
   renderer.waitForImages(),
-  ...gameOverImagePaths.map(waitForImage),
+  gameOverImageLoad,
 ]).then(() => {
   loadingProgress.style.width = '100%';
   loadingStatus.textContent = '所有图片和游戏资源加载完成，准备好开始了吗？';

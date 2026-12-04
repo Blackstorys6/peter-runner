@@ -30,6 +30,8 @@ export interface Obstacle {
   size: number;
   /** Per-unit variant seeds; each skin maps them onto its own variant list. */
   variants: number[];
+  /** Whether each cactus unit uses the image texture. */
+  useTexture?: boolean[];
   lane: number;
   offset: number;
   gap: number;
@@ -273,11 +275,13 @@ export class Game {
     const minGap = Math.round(width * 2 * (this.speed * 2) + t.minGap * PHYS.gapCoef);
     const maxGap = Math.round(minGap * PHYS.maxGapCoef);
     const gap = (minGap + Math.floor(this.rand() * (maxGap - minGap + 1))) / 2;
+    const variants = Array.from({ length: size }, () => Math.floor(this.rand() * 1024));
     this.obstacles.push({
       kind: t.kind,
       x: this.worldW,
       size,
-      variants: Array.from({ length: size }, () => Math.floor(this.rand() * 1024)),
+      variants,
+      useTexture: t.kind === 'flyer' ? [] : variants.map((seed) => seed < 410),
       lane: t.kind === 'flyer' ? lanes[Math.floor(this.rand() * lanes.length)] : 0,
       offset: t.speedOffset ? (this.rand() > 0.5 ? t.speedOffset : -t.speedOffset) : 0,
       gap,

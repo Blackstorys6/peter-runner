@@ -131,6 +131,8 @@ export class Renderer {
   private faceCtx!: CanvasRenderingContext2D;
   private faceImage = new Image();
   private faceReady = false;
+  private cactusImage = new Image();
+  private cactusImageReady = false;
   W = 320;
   private skyCache = new Map<string, HTMLCanvasElement>();
   private glyphCache = new Map<string, HTMLCanvasElement>();
@@ -161,6 +163,10 @@ export class Renderer {
 
     this.faceImage.onload = () => { this.faceReady = true; };
     this.faceImage.src = '/player/face.png';
+
+    this.cactusImage.onload = () => { this.cactusImageReady = true; };
+    this.cactusImage.onerror = () => { this.cactusImageReady = false; };
+    this.cactusImage.src = '/za.png';
 
     this.resize(320);
   }
@@ -528,7 +534,11 @@ export class Renderer {
 
     const runner = runnerSprite(game, art, v);
     const ry = Math.round(GROUND_Y - game.runner.ry) - runner.baseline;
-    const obstacles = game.obstacles.flatMap((o) => placeObstacle(o, art).map((p) => ({ ...p, s: this.variantSprite(p.s, art, v) })));
+    const obstacles = game.obstacles.flatMap((o) => placeObstacle(o, art).map((p, i) => ({
+      ...p,
+      s: this.variantSprite(p.s, art, v),
+      useTexture: o.kind !== 'flyer' && o.useTexture?.[i] === true,
+    })));
 
     if (art.reflection) {
       ctx.save();
@@ -539,7 +549,7 @@ export class Renderer {
       ctx.setTransform(1, 0, 0, -1, 0, GROUND_Y * 2 + 1);
       const near = v.layers[v.layers.length - 1];
       if (near) this.tile(ctx, toCanvas(near.buf), Math.floor(scroll * near.speed), near.baseline - near.buf.h, TILE_W);
-      for (const p of obstacles) ctx.drawImage(toCanvas(p.s.buf), p.x, p.y);
+      for (const p of obstacles) this.drawObstacle(ctx, p);
       if (art.id === 'original' && runner.h >= 20) this.drawFatCharacter(ctx, game, RUNNER_X, ry, runner);
       else ctx.drawImage(toCanvas(runner.buf), RUNNER_X, ry);
       ctx.restore();
@@ -548,7 +558,7 @@ export class Renderer {
     const weather = night ? view.weather.night : view.weather.day;
     if (weather?.behind) weather.draw(ctx, W);
 
-    for (const p of obstacles) ctx.drawImage(toCanvas(p.s.buf), p.x, p.y);
+    for (const p of obstacles) this.drawObstacle(ctx, p);
     this.drawJets(ctx, v);
 if (art.id === 'original' && runner.h >= 20) this.drawFatCharacter(ctx, game, RUNNER_X, ry, runner);
       else ctx.drawImage(toCanvas(runner.buf), RUNNER_X, ry);
@@ -562,6 +572,17 @@ if (art.id === 'original' && runner.h >= 20) this.drawFatCharacter(ctx, game, RU
     if (weather && !weather.behind) weather.draw(ctx, W);
 
     this.hud(ctx, game, art, v);
+  }
+
+  private drawObstacle(
+    ctx: CanvasRenderingContext2D,
+    p: { s: SpriteArt; x: number; y: number; useTexture: boolean },
+  ): void {
+    if (p.useTexture && this.cactusImageReady) {
+      ctx.drawImage(this.cactusImage, p.x, p.y, p.s.w, p.s.h);
+    } else {
+      ctx.drawImage(toCanvas(p.s.buf), p.x, p.y);
+    }
   }
 
   /** Night variants share masks with day; map a day sprite to its night twin. */
